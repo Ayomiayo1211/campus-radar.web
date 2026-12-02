@@ -195,6 +195,15 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     const position = Math.min(paragraphs.length - 1, Math.max(0, Math.round(((index + 1) * paragraphs.length) / (automaticImages.length + 1)) - 1));
     automaticPlacement.set(position, [...(automaticPlacement.get(position) ?? []), image]);
   });
+  const renderArticleVideo = (url: string, caption: string, key: string) => (
+    <figure key={key} className="my-8">
+      <video controls playsInline preload="metadata" className="w-full rounded-xl bg-black" aria-label={caption || story.title}>
+        <source src={url} />
+        Your browser does not support HTML video.
+      </video>
+      {caption && <figcaption className="mt-2 text-sm leading-6 text-[var(--muted)]">{caption}</figcaption>}
+    </figure>
+  );
   const renderGalleryImage = (image: (typeof story.images)[number], key: string) => (
     <figure key={key} className="my-8">
       <img src={image.url} alt={image.altText || image.caption || story.title} loading="lazy" className="h-auto max-h-[700px] w-full rounded-xl object-contain" />
@@ -270,19 +279,30 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
           <div className="text-base leading-8 text-[var(--ink)]">
             {paragraphs.map((paragraph, index) => {
-              const marker = paragraph.trim().match(/^\{\{gallery-image:([^}]+)\}\}$/);
+              const imageMarker = paragraph.trim().match(/^\{\{gallery-image:([^}]+)\}\}$/);
+              const videoMarker = paragraph.trim().match(/^\{\{article-video:([^|}]+)\|([^}]+)\}\}$/);
               let manuallyPlacedImage: (typeof story.images)[number] | undefined;
-              if (marker) {
+              if (imageMarker) {
                 try {
-                  const imageUrl = decodeURIComponent(marker[1]);
+                  const imageUrl = decodeURIComponent(imageMarker[1]);
                   manuallyPlacedImage = story.images.find((image) => image.url === imageUrl);
                 } catch {
                   manuallyPlacedImage = undefined;
                 }
               }
+              let videoUrl = '';
+              let videoCaption = '';
+              if (videoMarker) {
+                try {
+                  videoUrl = decodeURIComponent(videoMarker[1]);
+                  videoCaption = decodeURIComponent(videoMarker[2]);
+                } catch {
+                  videoUrl = '';
+                }
+              }
               return (
                 <div key={index}>
-                  {marker ? (manuallyPlacedImage ? renderGalleryImage(manuallyPlacedImage, "manual-" + index) : null) : renderStoryParagraph(paragraph)}
+                  {imageMarker ? (manuallyPlacedImage ? renderGalleryImage(manuallyPlacedImage, "manual-" + index) : null) : videoMarker ? (videoUrl ? renderArticleVideo(videoUrl, videoCaption, "video-" + index) : null) : renderStoryParagraph(paragraph)}
                   {(automaticPlacement.get(index) ?? []).map((image) => renderGalleryImage(image, "auto-" + image.id))}
                 </div>
               );
