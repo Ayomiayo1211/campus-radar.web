@@ -280,7 +280,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           <div className="text-base leading-8 text-[var(--ink)]">
             {paragraphs.map((paragraph, index) => {
               const imageMarker = paragraph.trim().match(/^\{\{gallery-image:([^}]+)\}\}$/);
-              const videoMarker = paragraph.trim().match(/^\{\{article-video:([^|}]+)\|([^}]+)\}\}$/);
+              const videoMarker = paragraph.trim().match(/^\{\{article-video:([^|}]+)\|([^}]*)\}\}$/);
               let manuallyPlacedImage: (typeof story.images)[number] | undefined;
               if (imageMarker) {
                 try {
