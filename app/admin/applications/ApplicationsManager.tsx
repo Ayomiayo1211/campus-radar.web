@@ -22,6 +22,9 @@ type Application = {
   status: Status;
   created_at: string;
   reviewed_at: string | null;
+  acceptance_email_status?: 'NOT_SENT' | 'SENDING' | 'SENT' | 'FAILED';
+  acceptance_email_sent_at?: string | null;
+  acceptance_email_error?: string | null;
 };
 const teamLabels: Record<string, string> = {
   EDITORIAL: 'Editorial', CREATIVE: 'Creative', PHOTOGRAPHY: 'Photography',
@@ -84,12 +87,42 @@ export default function ApplicationsManager() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: application.id, status }),
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; application?: Partial<Application>; acceptanceEmail?: { status: string; error?: string } };
       if (!response.ok) throw new Error(result.error || 'Could not update application.');
-      setApplications(current => current.map(item => item.id === application.id ? { ...item, status, reviewed_at: new Date().toISOString() } : item));
-      setMessage('Application status updated.');
+      setApplications(current => current.map(item => item.id === application.id ? { ...item, ...result.application, status, reviewed_at: result.application?.reviewed_at ?? new Date().toISOString() } : item));
+      setMessage(result.acceptanceEmail?.status === 'FAILED'
+        ? 'Application accepted, but the email could not be sent. Use the retry option below.'
+        : status === 'ACCEPTED' ? 'Application accepted and acceptance email sent.' : 'Application status updated.');
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'Could not update application.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function retryAcceptanceEmail(application: Application) {
+    setBusyId(application.id);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/applications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: application.id, action: 'retry_acceptance_email' }),
+      });
+      const result = await response.json() as { error?: string; acceptanceEmail?: { status: Application['acceptance_email_status']; sentAt?: string | null; error?: string } };
+      if (!response.ok) throw new Error(result.error || 'Could not send acceptance email.');
+      setApplications(current => current.map(item => item.id === application.id ? {
+        ...item,
+        acceptance_email_status: result.acceptanceEmail?.status ?? item.acceptance_email_status,
+        acceptance_email_sent_at: result.acceptanceEmail?.sentAt ?? item.acceptance_email_sent_at,
+        acceptance_email_error: result.acceptanceEmail?.error ?? null,
+      } : item));
+      setMessage(result.acceptanceEmail?.status === 'SENT' ? 'Acceptance email sent.' :
+        result.acceptanceEmail?.status === 'SENDING' ? 'Acceptance email is already being processed.' :
+        'Acceptance email could not be sent. Check the error and retry.');
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : 'Could not send acceptance email.');
     } finally {
       setBusyId('');
     }
@@ -176,6 +209,18 @@ export default function ApplicationsManager() {
                     {application.status !== 'REVIEWING' && <button type="button" disabled={busyId === application.id} onClick={() => void updateStatus(application, 'REVIEWING')} className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium disabled:opacity-50">Mark reviewing</button>}
                     {application.status !== 'ACCEPTED' && <button type="button" disabled={busyId === application.id} onClick={() => void updateStatus(application, 'ACCEPTED')} className="rounded-lg bg-black px-3 py-2 text-xs font-medium text-white disabled:opacity-50">Accept</button>}
                     {application.status !== 'REJECTED' && <button type="button" disabled={busyId === application.id} onClick={() => void updateStatus(application, 'REJECTED')} className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium disabled:opacity-50">Reject</button>}
+                    {application.status === 'ACCEPTED' && (
+                      <div className="rounded-lg border border-gray-200 p-3 text-xs">
+                        <p className="font-semibold text-gray-800">Acceptance email: {application.acceptance_email_status ?? 'NOT_SENT'}</p>
+                        {application.acceptance_email_sent_at && <p className="mt-1 text-gray-500">Sent {new Date(application.acceptance_email_sent_at).toLocaleString()}</p>}
+                        {application.acceptance_email_error && <p className="mt-1 text-red-700">{application.acceptance_email_error}</p>}
+                        {application.acceptance_email_status !== 'SENT' && (
+                          <button type="button" disabled={busyId === application.id || application.acceptance_email_status === 'SENDING'} onClick={() => void retryAcceptanceEmail(application)} className="mt-2 rounded-md bg-[#173B87] px-3 py-2 font-medium text-white disabled:opacity-50">
+                            {busyId === application.id ? 'Sending…' : application.acceptance_email_status === 'FAILED' ? 'Retry email' : 'Send acceptance email'}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {application.status !== 'NEW' && <button type="button" disabled={busyId === application.id} onClick={() => void updateStatus(application, 'NEW')} className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium disabled:opacity-50">Reset to new</button>}
                   </div>
                 </div>
