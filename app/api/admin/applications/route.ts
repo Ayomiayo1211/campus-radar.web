@@ -160,7 +160,7 @@ export async function PATCH(request: NextRequest) {
 
   if (input.action === 'retry_acceptance_email') {
     const result = await sendAcceptanceEmail(input.id);
-    return NextResponse.json({ acceptanceEmail: result }, { status: result.status === 'FAILED' ? 502 : 200 });
+    return NextResponse.json({ acceptanceEmail: result });
   }
 
   if (typeof input.status !== 'string' || !STATUSES.includes(input.status as typeof STATUSES[number])) {
@@ -189,5 +189,5 @@ export async function PATCH(request: NextRequest) {
     });
   }
 
-  return NextResponse.json({ application: { ...data, acceptance_email_status: 'NOT_SENT', acceptance_email_sent_at: null } });
+  return NextResponse.json({ application: data });
 }
