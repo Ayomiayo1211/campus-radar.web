@@ -35,6 +35,7 @@ export default function AdminNav() {
       <div className="mx-auto flex max-w-6xl gap-6 overflow-x-auto px-6">
         {links.filter(link =>
           (link.href !== '/admin/spotlight' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
+          (link.href !== '/admin/opportunities' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
           (link.href !== '/admin/applications' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
           (link.href !== '/admin/users' || role === 'SUPER_ADMIN')
         ).map(link => {
