@@ -97,6 +97,7 @@ export const opportunitySchema = z.object({
     'CALL',
   ]),
   description: z.string().min(10).max(1000),
+  imageUrl: z.string().url().optional(),
   deadline: z.coerce.date().optional(),
   applicationUrl: z.string().url().optional(),
   origin: z.enum([
