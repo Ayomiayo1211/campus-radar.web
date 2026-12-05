@@ -267,6 +267,7 @@ export type Database = {
           deadline: string | null
           description: string
           id: string
+          image_url: string | null
           organisation: string
           origin: string
           published_at: string | null
@@ -283,6 +284,7 @@ export type Database = {
           deadline?: string | null
           description: string
           id?: string
+          image_url?: string | null
           organisation: string
           origin: string
           published_at?: string | null
@@ -299,6 +301,7 @@ export type Database = {
           deadline?: string | null
           description?: string
           id?: string
+          image_url?: string | null
           organisation?: string
           origin?: string
           published_at?: string | null
