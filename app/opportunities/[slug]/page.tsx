@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const now = new Date().toISOString();
   const { data: opportunity } = await getSupabaseAdmin()
     .from('opportunities')
-    .select('slug,title,organisation,type,description,deadline,application_url')
+    .select('slug,title,organisation,type,description,image_url,deadline,application_url')
     .eq('slug', slug)
     .eq('status', 'PUBLISHED')
     .or(`deadline.is.null,deadline.gt.${now}`)
@@ -38,9 +38,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       url: canonical,
       siteName: 'Campus Radar',
+      ...(opportunity.image_url ? { images: [{ url: opportunity.image_url }] } : {}),
     },
     twitter: {
-      card: 'summary',
+      card: opportunity.image_url ? 'summary_large_image' : 'summary',
       title,
       description,
     },
@@ -52,7 +53,7 @@ export default async function OpportunityPage({ params }: PageProps) {
   const now = new Date().toISOString();
   const { data: opportunity, error } = await getSupabaseAdmin()
     .from('opportunities')
-    .select('id,slug,title,organisation,type,description,deadline,application_url,commercial_status')
+    .select('id,slug,title,organisation,type,description,image_url,deadline,application_url,commercial_status')
     .eq('slug', slug)
     .eq('status', 'PUBLISHED')
     .or(`deadline.is.null,deadline.gt.${now}`)
@@ -92,7 +93,7 @@ export default async function OpportunityPage({ params }: PageProps) {
             <span className="kicker text-[var(--accent)]">{opportunity.type.replaceAll('_', ' ')}</span>
             {opportunity.commercial_status !== 'EDITORIAL' && <span className="kicker text-[var(--muted)]">{opportunity.commercial_status.charAt(0) + opportunity.commercial_status.slice(1).toLowerCase()}</span>}
           </div>
-          <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight md:text-6xl">{opportunity.title}</h1>
+          {opportunity.image_url&&<img src={opportunity.image_url} alt={opportunity.title} className="mt-6 max-h-[28rem] w-full rounded-xl object-cover"/>}<h1 className="mt-4 text-4xl font-black leading-tight tracking-tight md:text-6xl">{opportunity.title}</h1>
           <p className="mt-4 text-lg font-bold text-[var(--muted)]">{opportunity.organisation}</p>
           <div className="mt-8 max-w-3xl">
             <p className="whitespace-pre-line text-lg leading-8 text-[var(--ink)]">{opportunity.description}</p>
