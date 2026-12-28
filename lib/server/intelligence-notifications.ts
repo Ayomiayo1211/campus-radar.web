@@ -22,11 +22,11 @@ export async function notifyEditorsOfIntelligenceReview(items: AttentionItem[]):
     const context = getCloudflareContext();
     const env = context.env as unknown as Record<string, unknown>;
     const list = items.slice(0, 10).map((item) =>
-      \`<li style="margin:0 0 16px"><strong>\${escapeHtml(item.title)}</strong><br><span>\${escapeHtml(item.reason || 'Editorial verification required')}</span><br><a href="\${escapeHtml(item.url)}">Open original source</a><br><small>Discovery ID: \${escapeHtml(item.id)}</small></li>\`,
+      `<li style="margin:0 0 16px"><strong>${escapeHtml(item.title)}</strong><br><span>${escapeHtml(item.reason || 'Editorial verification required')}</span><br><a href="${escapeHtml(item.url)}">Open original source</a><br><small>Discovery ID: ${escapeHtml(item.id)}</small></li>`,
     ).join('');
-    const html = \`<div style="font-family:Arial,sans-serif;line-height:1.6;color:#171717;max-width:680px"><h2>Campus Radar: discoveries need editorial attention</h2><p>\${items.length} new AI-processed discovery item(s) were flagged for human review. They remain private and unpublished.</p><ol>\${list}</ol><p style="color:#666;font-size:12px">AI classification is an aid, not verification. Confirm facts and original sources before publication.</p></div>\`;
+    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#171717;max-width:680px"><h2>Campus Radar: discoveries need editorial attention</h2><p>${items.length} new AI-processed discovery item(s) were flagged for human review. They remain private and unpublished.</p><ol>${list}</ol><p style="color:#666;font-size:12px">AI classification is an aid, not verification. Confirm facts and original sources before publication.</p></div>`;
     const results = await Promise.allSettled(recipients.map((to) => sendEmail({
-      to, subject: \`Campus Radar: \${items.length} discovery item(s) need review\`, html, env,
+      to, subject: `Campus Radar: ${items.length} discovery item(s) need review`, html, env,
     })));
     const sent = results.filter((result) => result.status === 'fulfilled').length;
     return { attempted: true, sent, failed: results.length - sent };
