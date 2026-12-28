@@ -87,10 +87,15 @@ export async function POST() {
   }
 
   const db = getSupabaseAdmin() as any;
+  const { data: run, error: runError } = await db.from('intelligence_runs')
+    .insert({ trigger_type: 'MANUAL', status: 'RUNNING', summary: { stage: 'AI_CLASSIFICATION' } })
+    .select('id').single();
+  if (runError || !run) return NextResponse.json({ error: 'Could not start AI processing run' }, { status: 500 });
+
   const { data: candidates, error: queryError } = await db.from('intelligence_items')
     .select('id,title,summary,desk,item_type,organisation,primary_source_url,source_trust_score,source_id')
     .eq('status', 'DISCOVERED').order('created_at', { ascending: true }).limit(MAX_ITEMS_PER_RUN);
-  if (queryError) return NextResponse.json({ error: 'Could not load discoveries for AI processing' }, { status: 500 });
+  if (queryError) {\n    await db.from('intelligence_runs').update({ status: 'FAILED', finished_at: new Date().toISOString(), error_count: 1, error_details: [{ error: 'Could not load discoveries for AI processing' }] }).eq('id', run.id);\n    return NextResponse.json({ error: 'Could not load discoveries for AI processing' }, { status: 500 });\n  }
 
   let processed = 0, flagged = 0, failed = 0;
   const results: Array<{ id: string; title: string; status: string; attention: boolean; error?: string }> = [];
@@ -144,8 +149,16 @@ export async function POST() {
   let notification = { attempted: false, sent: 0, failed: 0 };
   if (attentionItems.length) notification = await notifyEditorsOfIntelligenceReview(attentionItems);
 
+  const runStatus = failed === 0 ? 'SUCCEEDED' : processed > 0 ? 'PARTIAL' : 'FAILED';
+  await db.from('intelligence_runs').update({
+    status: runStatus, finished_at: new Date().toISOString(), items_reviewed: processed,
+    error_count: failed + notification.failed,
+    error_details: results.filter((item) => item.error).map((item) => ({ itemId: item.id, error: item.error })),
+    summary: { stage: 'AI_CLASSIFICATION', candidates: candidates?.length ?? 0, processed, flaggedForAttention: flagged, notification },
+  }).eq('id', run.id);
+
   return NextResponse.json({
-    status: failed === 0 ? 'SUCCEEDED' : processed > 0 ? 'PARTIAL' : 'FAILED',
+    runId: run.id, status: runStatus,
     candidates: candidates?.length ?? 0, processed, pendingReview: processed,
     flaggedForAttention: flagged, failed, notification, results,
     message: 'AI classifications remain private and unverified. No item was published.',
