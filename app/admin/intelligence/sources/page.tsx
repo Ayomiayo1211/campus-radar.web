@@ -24,6 +24,8 @@ export default function IntelligenceSourcesPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [runningDiscovery, setRunningDiscovery] = useState(false);
+  const [processingAi, setProcessingAi] = useState(false);
+  const [aiResult, setAiResult] = useState<{ status: string; candidates: number; processed: number; flaggedForAttention: number; failed: number; notification: { attempted: boolean; sent: number; failed: number }; message: string } | null>(null);
   const [lastRun, setLastRun] = useState<{ runId: string; status: string; sourcesChecked: number; pagesFetched: number; itemsDiscovered: number; itemsNew: number; errorCount: number; errors: Array<{ source: string; error: string }> } | null>(null);
 
   const load = useCallback(async () => {
@@ -81,6 +83,17 @@ export default function IntelligenceSourcesPage() {
     finally { setRunningDiscovery(false); }
   }
 
+  async function processWithAi() {
+    setProcessingAi(true); setError(''); setMessage(''); setAiResult(null);
+    try {
+      const response = await fetch('/api/admin/intelligence/process', { method: 'POST' });
+      const result = await response.json() as { status?: string; candidates?: number; processed?: number; flaggedForAttention?: number; failed?: number; notification?: { attempted: boolean; sent: number; failed: number }; message?: string; error?: string };
+      if (!response.ok) throw new Error(result.error || 'AI processing could not be completed');
+      const summary = { status: result.status ?? 'UNKNOWN', candidates: result.candidates ?? 0, processed: result.processed ?? 0, flaggedForAttention: result.flaggedForAttention ?? 0, failed: result.failed ?? 0, notification: result.notification ?? { attempted: false, sent: 0, failed: 0 }, message: result.message ?? 'Processing completed.' };
+      setAiResult(summary); setMessage(summary.message);
+    } catch (err) { setError(err instanceof Error ? err.message : 'AI processing failed'); }
+    finally { setProcessingAi(false); }
+  }
   async function toggleEnabled(source: Source) {
     setError(''); setMessage('');
     try {
@@ -113,6 +126,19 @@ export default function IntelligenceSourcesPage() {
             <p className="mt-1 text-gray-700">{lastRun.sourcesChecked} sources checked · {lastRun.pagesFetched} feeds fetched · {lastRun.itemsDiscovered} items found · {lastRun.itemsNew} new items · {lastRun.errorCount} errors</p>
             <p className="mt-1 break-all text-xs text-gray-500">Run ID: {lastRun.runId}</p>
             {lastRun.errors.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-red-700">{lastRun.errors.map((item, index) => <li key={`${item.source}-${index}`}>{item.source}: {item.error}</li>)}</ul>}
+          </div>}
+        </section>
+
+        <section className="mb-8 rounded-xl border border-gray-200 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div><h2 className="text-lg font-semibold">AI extraction and classification</h2><p className="mt-1 max-w-2xl text-sm text-gray-600">Use Groq to structure newly discovered items, assess student relevance and flag uncertain or incomplete records. Processing is manual and limited to 3 items per run.</p></div>
+            <button type="button" onClick={() => void processWithAi()} disabled={processingAi} className="rounded-lg bg-black px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{processingAi ? 'Processing with AI...' : 'Process discoveries with AI'}</button>
+          </div>
+          {aiResult && <div className="mt-4 rounded-lg bg-gray-50 p-4 text-sm">
+            <p className="font-semibold">AI processing: {aiResult.status}</p>
+            <p className="mt-1 text-gray-700">{aiResult.processed} of {aiResult.candidates} discoveries classified · {aiResult.flaggedForAttention} flagged for editor attention · {aiResult.failed} failed</p>
+            {aiResult.notification.attempted && <p className="mt-1 text-gray-600">Editor email notifications: {aiResult.notification.sent} sent · {aiResult.notification.failed} failed</p>}
+            <p className="mt-2 text-xs text-gray-500">All classified items remain private, pending review and unverified. Nothing is published.</p>
           </div>}
         </section>
 

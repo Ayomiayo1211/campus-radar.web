@@ -17,7 +17,7 @@ function getGroqConfig() {
 }
 
 /** Server-only Groq chat completion helper. Never expose the API key to a response. */
-export async function groqChatCompletion(messages: GroqMessage[], options: { temperature?: number; maxTokens?: number; jsonMode?: boolean } = {}): Promise<string> {
+export async function groqChatCompletion(messages: GroqMessage[], options: { temperature?: number; maxTokens?: number; jsonMode?: boolean; timeoutMs?: number } = {}): Promise<string> {
   const { apiKey, model } = getGroqConfig();
   const response = await fetch(GROQ_BASE_URL + '/chat/completions', {
     method: 'POST',
@@ -26,7 +26,7 @@ export async function groqChatCompletion(messages: GroqMessage[], options: { tem
       model, messages, temperature: options.temperature ?? 0.1, max_tokens: options.maxTokens ?? 1800,
       ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
     }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(options.timeoutMs ?? 25000),
   });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) throw new Error('Groq rejected the configured API key. Check the Cloudflare secret.');
