@@ -12,7 +12,7 @@ const links = [
   { label: 'Media', href: '/admin/media' },
   { label: 'Resources', href: '/admin/newsroom/resources' },
   { label: 'Opportunities', href: '/admin/opportunities' },
-  { label: 'Intelligence Sources', href: '/admin/intelligence/sources' },
+  { label: 'Intelligence Desk', href: '/admin/intelligence' },
   { label: 'Submissions', href: '/admin/submissions' },
   { label: 'Applications', href: '/admin/applications' },
   { label: 'Users', href: '/admin/users' },
@@ -37,7 +37,7 @@ export default function AdminNav() {
         {links.filter(link =>
           (link.href !== '/admin/spotlight' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
           (link.href !== '/admin/opportunities' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
-          (link.href !== '/admin/intelligence/sources' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
+          (link.href !== '/admin/intelligence' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
           (link.href !== '/admin/applications' || ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'].includes(role)) &&
           (link.href !== '/admin/users' || role === 'SUPER_ADMIN')
         ).map(link => {
