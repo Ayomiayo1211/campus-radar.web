@@ -131,7 +131,7 @@ export default function IntelligenceSourcesPage() {
 
         <section className="mb-8 rounded-xl border border-gray-200 p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div><h2 className="text-lg font-semibold">AI extraction and classification</h2><p className="mt-1 max-w-2xl text-sm text-gray-600">Use Groq to structure newly discovered items, assess student relevance and flag uncertain or incomplete records. Processing is manual and limited to 10 items per run.</p></div>
+            <div><h2 className="text-lg font-semibold">AI extraction and classification</h2><p className="mt-1 max-w-2xl text-sm text-gray-600">Use Groq to structure newly discovered items, assess student relevance and flag uncertain or incomplete records. Processing is manual and limited to 3 items per run.</p></div>
             <button type="button" onClick={() => void processWithAi()} disabled={processingAi} className="rounded-lg bg-black px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{processingAi ? 'Processing with AI...' : 'Process discoveries with AI'}</button>
           </div>
           {aiResult && <div className="mt-4 rounded-lg bg-gray-50 p-4 text-sm">
