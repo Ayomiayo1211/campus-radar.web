@@ -3,8 +3,7 @@
 import Link from 'next/link';
 
 const sections = [
-  { title: 'Discoveries', description: 'Review incoming intelligence collected from registered sources.', href: '/admin/intelligence/sources', action: 'Open discovery controls' },
-  { title: 'Sources', description: 'Register, enable, pause and manage trusted feeds and websites.', href: '/admin/intelligence/sources', action: 'Manage sources' },
+  { title: 'Discovery workspace', description: 'Run RSS discovery, process new items with AI and manage registered feeds from one operational workspace.', href: '/admin/intelligence/sources', action: 'Open discovery workspace' },
   { title: 'Review queue', description: 'Human review of AI-classified discoveries will be available here.', href: null, action: 'Coming soon' },
   { title: 'Run history', description: 'Inspect discovery and AI-processing runs, including errors and counts.', href: null, action: 'Coming soon' },
 ];
