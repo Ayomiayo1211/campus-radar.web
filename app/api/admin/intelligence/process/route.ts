@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const MANAGERS = ['SUPER_ADMIN', 'SENIOR_EDITOR', 'EDITOR'] as const;
-const MAX_ITEMS_PER_RUN = 10;
+const MAX_ITEMS_PER_RUN = 3;
 
 const extractionSchema = z.object({
   itemType: z.enum(['OPPORTUNITY', 'CAMPUS_NEWS', 'NATIONAL_NEWS', 'GLOBAL_NEWS', 'STORY_LEAD', 'EVENT', 'OTHER']),
@@ -75,7 +75,7 @@ async function classifyItem(item: Item, evidence: Evidence[]): Promise<Extractio
   const raw = await groqChatCompletion([
     { role: 'system', content: 'You are a cautious editorial research assistant. Follow the supplied extraction rules and return valid JSON only. Never invent facts.' },
     { role: 'user', content: buildPrompt(item, evidence) },
-  ], { temperature: 0, maxTokens: 1200, jsonMode: true });
+  ], { temperature: 0, maxTokens: 1200, jsonMode: true, timeoutMs: 15000 });
   return extractionSchema.parse(parseModelJson(raw));
 }
 
