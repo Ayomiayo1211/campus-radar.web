@@ -95,7 +95,10 @@ export async function POST() {
   const { data: candidates, error: queryError } = await db.from('intelligence_items')
     .select('id,title,summary,desk,item_type,organisation,primary_source_url,source_trust_score,source_id')
     .eq('status', 'DISCOVERED').order('created_at', { ascending: true }).limit(MAX_ITEMS_PER_RUN);
-  if (queryError) {\n    await db.from('intelligence_runs').update({ status: 'FAILED', finished_at: new Date().toISOString(), error_count: 1, error_details: [{ error: 'Could not load discoveries for AI processing' }] }).eq('id', run.id);\n    return NextResponse.json({ error: 'Could not load discoveries for AI processing' }, { status: 500 });\n  }
+  if (queryError) {
+    await db.from('intelligence_runs').update({ status: 'FAILED', finished_at: new Date().toISOString(), error_count: 1, error_details: [{ error: 'Could not load discoveries for AI processing' }] }).eq('id', run.id);
+    return NextResponse.json({ error: 'Could not load discoveries for AI processing' }, { status: 500 });
+  }
 
   let processed = 0, flagged = 0, failed = 0;
   const results: Array<{ id: string; title: string; status: string; attention: boolean; error?: string }> = [];
