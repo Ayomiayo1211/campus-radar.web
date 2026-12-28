@@ -31,6 +31,44 @@ const extractionSchema = z.object({
 });
 
 type Extraction = z.infer<typeof extractionSchema>;
+
+const ITEM_TYPES = new Set(['OPPORTUNITY', 'CAMPUS_NEWS', 'NATIONAL_NEWS', 'GLOBAL_NEWS', 'STORY_LEAD', 'EVENT', 'OTHER']);
+
+function normalizeItemType(value: unknown, item: Item): unknown {
+  if (typeof value !== 'string') return value;
+  const normalized = value.trim().toUpperCase().replace(/[\\s-]+/g, '_');
+  if (ITEM_TYPES.has(normalized)) return normalized;
+
+  const deskType: Record<string, string> = {
+    CAMPUS_PULSE: 'CAMPUS_NEWS',
+    NIGERIA_WATCH: 'NATIONAL_NEWS',
+    GLOBAL_WATCH: 'GLOBAL_NEWS',
+    STORY_OPPORTUNITIES: 'STORY_LEAD',
+  };
+  const aliases: Record<string, string> = {
+    NEWS: deskType[item.desk] ?? (item.item_type === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'OTHER'),
+    CAMPUS: 'CAMPUS_NEWS',
+    CAMPUS_UPDATE: 'CAMPUS_NEWS',
+    NATIONAL: 'NATIONAL_NEWS',
+    NIGERIAN_NEWS: 'NATIONAL_NEWS',
+    GLOBAL: 'GLOBAL_NEWS',
+    INTERNATIONAL_NEWS: 'GLOBAL_NEWS',
+    STORY: 'STORY_LEAD',
+    LEAD: 'STORY_LEAD',
+    SCHOLARSHIP: 'OPPORTUNITY',
+    GRANT: 'OPPORTUNITY',
+    FELLOWSHIP: 'OPPORTUNITY',
+    COMPETITION: 'OPPORTUNITY',
+  };
+  return aliases[normalized] ?? value;
+}
+
+function normalizeExtraction(value: unknown, item: Item): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const output = { ...(value as Record<string, unknown>) };
+  output.itemType = normalizeItemType(output.itemType, item);
+  return output;
+}
 type Item = { id: string; title: string; summary: string | null; desk: string; item_type: string; organisation: string | null; primary_source_url: string; source_trust_score: number | null; source_id: string | null };
 type Evidence = { title: string | null; excerpt: string | null; url: string; published_at: string | null };
 
@@ -58,7 +96,7 @@ Rules:
 - extractionConfidence measures how well the supplied material supports the extracted facts, not how trustworthy the publisher is.
 - needsEditorAttention must be true if confidence is below 75, relevance is below 55, an opportunity has missing eligibility/deadline/application details, there is a factual ambiguity, or the content needs contextual verification.
 - Do not mark content VERIFIED. Human editorial verification is still required.
-- Return exactly one JSON object matching the requested fields. No markdown.
+- itemType MUST be exactly one of: OPPORTUNITY, CAMPUS_NEWS, NATIONAL_NEWS, GLOBAL_NEWS, STORY_LEAD, EVENT, OTHER. Never return NEWS or another generic alias. Choose the closest supported value using the desk and supplied facts.\n- Return exactly one JSON object matching the requested fields. No markdown.
 
 Discovery:
 ${JSON.stringify({
@@ -76,7 +114,7 @@ async function classifyItem(item: Item, evidence: Evidence[]): Promise<Extractio
     { role: 'system', content: 'You are a cautious editorial research assistant. Follow the supplied extraction rules and return valid JSON only. Never invent facts.' },
     { role: 'user', content: buildPrompt(item, evidence) },
   ], { temperature: 0, maxTokens: 1200, jsonMode: true, timeoutMs: 15000 });
-  return extractionSchema.parse(parseModelJson(raw));
+  return extractionSchema.parse(normalizeExtraction(parseModelJson(raw), item));
 }
 
 export async function POST() {
