@@ -23,6 +23,8 @@ export default function IntelligenceSourcesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [runningDiscovery, setRunningDiscovery] = useState(false);
+  const [lastRun, setLastRun] = useState<{ runId: string; status: string; sourcesChecked: number; pagesFetched: number; itemsDiscovered: number; itemsNew: number; errorCount: number; errors: Array<{ source: string; error: string }> } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -66,6 +68,19 @@ export default function IntelligenceSourcesPage() {
     finally { setSaving(false); }
   }
 
+  async function runDiscovery() {
+    setRunningDiscovery(true); setError(''); setMessage(''); setLastRun(null);
+    try {
+      const response = await fetch('/api/admin/intelligence/discover', { method: 'POST' });
+      const result = await response.json() as { runId?: string; status?: string; sourcesChecked?: number; pagesFetched?: number; itemsDiscovered?: number; itemsNew?: number; errorCount?: number; errors?: Array<{ source: string; error: string }>; error?: string };
+      if (!response.ok || !result.runId) throw new Error(result.error || 'Discovery run could not be completed');
+      const summary = { runId: result.runId, status: result.status ?? 'UNKNOWN', sourcesChecked: result.sourcesChecked ?? 0, pagesFetched: result.pagesFetched ?? 0, itemsDiscovered: result.itemsDiscovered ?? 0, itemsNew: result.itemsNew ?? 0, errorCount: result.errorCount ?? 0, errors: result.errors ?? [] };
+      setLastRun(summary);
+      setMessage(summary.status === 'FAILED' ? 'RSS discovery failed. Check the source errors below.' : 'RSS discovery run completed. No content was published.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Discovery run failed'); }
+    finally { setRunningDiscovery(false); }
+  }
+
   async function toggleEnabled(source: Source) {
     setError(''); setMessage('');
     try {
@@ -87,6 +102,19 @@ export default function IntelligenceSourcesPage() {
 
         {error && <p role="alert" className="mb-5 rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</p>}
         {message && <p role="status" className="mb-5 rounded-lg bg-gray-100 p-4 text-sm text-gray-700">{message}</p>}
+
+        <section className="mb-8 rounded-xl border border-gray-200 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div><h2 className="text-lg font-semibold">RSS discovery</h2><p className="mt-1 text-sm text-gray-600">Manually check registered RSS sources that are due. New items remain private and unverified.</p></div>
+            <button type="button" onClick={() => void runDiscovery()} disabled={runningDiscovery || !sources.some(source => source.enabled && source.sourceType === 'RSS')} className="rounded-lg bg-black px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{runningDiscovery ? 'Running discovery...' : 'Run RSS discovery'}</button>
+          </div>
+          {lastRun && <div className="mt-4 rounded-lg bg-gray-50 p-4 text-sm">
+            <p className="font-semibold">Last run: {lastRun.status}</p>
+            <p className="mt-1 text-gray-700">{lastRun.sourcesChecked} sources checked · {lastRun.pagesFetched} feeds fetched · {lastRun.itemsDiscovered} items found · {lastRun.itemsNew} new items · {lastRun.errorCount} errors</p>
+            <p className="mt-1 break-all text-xs text-gray-500">Run ID: {lastRun.runId}</p>
+            {lastRun.errors.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-red-700">{lastRun.errors.map((item, index) => <li key={`${item.source}-${index}`}>{item.source}: {item.error}</li>)}</ul>}
+          </div>}
+        </section>
 
         <section className="rounded-xl border border-gray-200 p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
