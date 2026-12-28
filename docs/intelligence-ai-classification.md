@@ -1,6 +1,6 @@
 # AI extraction and classification
 
-The manual AI processing endpoint handles up to 10 oldest `DISCOVERED` intelligence items per request.
+The manual AI processing endpoint handles up to 3 oldest `DISCOVERED` intelligence items per request.
 
 - Only server-side editor roles can invoke it.
 - Each item is conditionally claimed by changing `DISCOVERED` to `PROCESSING`; concurrent requests cannot claim the same item.
