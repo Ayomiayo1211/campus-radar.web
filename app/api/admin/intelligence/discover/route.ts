@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Parser from 'rss-parser';
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { requireRole } from '@/lib/server/auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase';
 
@@ -16,12 +17,12 @@ type FeedItem = Record<string, unknown> & { title?: string; link?: string; isoDa
 
 function safePublicFeedUrl(raw: string): URL {
   const url = new URL(raw);
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Only HTTP(S) feeds are supported');
   if (url.username || url.password) throw new Error('Feed URLs must not contain credentials');
   if (url.port && !((url.protocol === 'https:' && url.port === '443') || (url.protocol === 'http:' && url.port === '80'))) throw new Error('Non-standard feed ports are not allowed');
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === 'metadata.google.internal') throw new Error('Private or local feed hosts are not allowed');
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|224\.|255\.)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.includes(':')) throw new Error('IP-literal or private feed hosts are not allowed');
+  if (!host || isIP(host) !== 0) throw new Error('IP-literal feed hosts are not allowed');
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === 'metadata.google.internal') throw new Error('Private or local feed hosts are not allowed');
   return url;
 }
 function canonicalize(raw: string): string {
@@ -41,9 +42,30 @@ async function fetchFeed(rawUrl: string): Promise<string> {
     if (!response.ok) throw new Error(`Feed returned HTTP ${response.status}`);
     const type = response.headers.get('content-type') ?? '';
     if (type && !/(xml|rss|atom|text\/plain)/i.test(type)) throw new Error('Source did not return an XML feed');
-    if (Number(response.headers.get('content-length') ?? 0) > 1_000_000) throw new Error('Feed exceeds the 1 MB size limit');
-    const body = await response.text();
-    if (new TextEncoder().encode(body).byteLength > 1_000_000) throw new Error('Feed exceeds the 1 MB size limit');
+    const declaredLength = Number(response.headers.get('content-length') ?? 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 1_000_000) throw new Error('Feed exceeds the 1 MB size limit');
+    if (!response.body) throw new Error('Feed response was empty');
+    // Enforce the limit while streaming: Content-Length can be absent or inaccurate,
+    // and response.text() would buffer an unbounded body before checking its size.
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    let body = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 1_000_000) {
+          await reader.cancel();
+          throw new Error('Feed exceeds the 1 MB size limit');
+        }
+        body += decoder.decode(value, { stream: true });
+      }
+      body += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
     return body;
   }
   throw new Error('Could not fetch feed');
