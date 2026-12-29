@@ -25,7 +25,7 @@ export default function IntelligenceSourcesPage() {
   const [message, setMessage] = useState('');
   const [runningDiscovery, setRunningDiscovery] = useState(false);
   const [processingAi, setProcessingAi] = useState(false);
-  const [aiResult, setAiResult] = useState<{ status: string; candidates: number; processed: number; flaggedForAttention: number; failed: number; notification: { attempted: boolean; sent: number; failed: number }; message: string } | null>(null);
+  const [aiResult, setAiResult] = useState<{ status: string; candidates: number; processed: number; flaggedForAttention: number; failed: number; rateLimited: boolean; failures: Array<{ title: string; error: string }>; notification: { attempted: boolean; sent: number; failed: number }; message: string } | null>(null);
   const [lastRun, setLastRun] = useState<{ runId: string; status: string; sourcesChecked: number; pagesFetched: number; itemsDiscovered: number; itemsNew: number; errorCount: number; errors: Array<{ source: string; error: string }> } | null>(null);
 
   const load = useCallback(async () => {
@@ -87,9 +87,9 @@ export default function IntelligenceSourcesPage() {
     setProcessingAi(true); setError(''); setMessage(''); setAiResult(null);
     try {
       const response = await fetch('/api/admin/intelligence/process', { method: 'POST' });
-      const result = await response.json() as { status?: string; candidates?: number; processed?: number; flaggedForAttention?: number; failed?: number; notification?: { attempted: boolean; sent: number; failed: number }; message?: string; error?: string };
+      const result = await response.json() as { status?: string; candidates?: number; processed?: number; flaggedForAttention?: number; failed?: number; rateLimited?: boolean; results?: Array<{ title: string; error?: string }>; notification?: { attempted: boolean; sent: number; failed: number }; message?: string; error?: string };
       if (!response.ok) throw new Error(result.error || 'AI processing could not be completed');
-      const summary = { status: result.status ?? 'UNKNOWN', candidates: result.candidates ?? 0, processed: result.processed ?? 0, flaggedForAttention: result.flaggedForAttention ?? 0, failed: result.failed ?? 0, notification: result.notification ?? { attempted: false, sent: 0, failed: 0 }, message: result.message ?? 'Processing completed.' };
+      const summary = { status: result.status ?? 'UNKNOWN', candidates: result.candidates ?? 0, processed: result.processed ?? 0, flaggedForAttention: result.flaggedForAttention ?? 0, failed: result.failed ?? 0, rateLimited: result.rateLimited ?? false, failures: (result.results ?? []).filter(item => item.error).map(item => ({ title: item.title, error: item.error! })), notification: result.notification ?? { attempted: false, sent: 0, failed: 0 }, message: result.message ?? 'Processing completed.' };
       setAiResult(summary); setMessage(summary.message);
     } catch (err) { setError(err instanceof Error ? err.message : 'AI processing failed'); }
     finally { setProcessingAi(false); }
@@ -138,6 +138,8 @@ export default function IntelligenceSourcesPage() {
             <p className="font-semibold">AI processing: {aiResult.status}</p>
             <p className="mt-1 text-gray-700">{aiResult.processed} of {aiResult.candidates} discoveries classified · {aiResult.flaggedForAttention} flagged for editor attention · {aiResult.failed} failed</p>
             {aiResult.notification.attempted && <p className="mt-1 text-gray-600">Editor email notifications: {aiResult.notification.sent} sent · {aiResult.notification.failed} failed</p>}
+            {aiResult.rateLimited && <p role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">Groq rate or quota limit reached. Successfully classified items are saved; failed items remain queued and can be retried later. No paid fallback was used.</p>}
+            {aiResult.failures.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-red-700">{aiResult.failures.map((item, index) => <li key={item.title + index}><span className="font-medium">{item.title}:</span> {item.error}</li>)}</ul>}
             <p className="mt-2 text-xs text-gray-500">All classified items remain private, pending review and unverified. Nothing is published.</p>
           </div>}
         </section>
