@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireRole } from '@/lib/server/auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase';
-import { groqChatCompletion } from '@/lib/server/ai/groq';
+import { groqChatCompletion, GroqApiError } from '@/lib/server/ai/groq';
 import { notifyEditorsOfIntelligenceReview } from '@/lib/server/intelligence-notifications';
 
 export const runtime = 'nodejs';
@@ -36,7 +36,7 @@ const ITEM_TYPES = new Set(['OPPORTUNITY', 'CAMPUS_NEWS', 'NATIONAL_NEWS', 'GLOB
 
 function normalizeItemType(value: unknown, item: Item): unknown {
   if (typeof value !== 'string') return value;
-  const normalized = value.trim().toUpperCase().replace(/[\\s-]+/g, '_');
+  const normalized = value.trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (ITEM_TYPES.has(normalized)) return normalized;
 
   const deskType: Record<string, string> = {
@@ -109,12 +109,30 @@ Fields:
 itemType, category, organisation, location, summary, eligibility, funding, deadline (ISO 8601 with timezone or null), deadlineStatus, applicationUrl, relevanceScore (0-100), extractionConfidence (0-100), relevanceRationale, missingInformation (string array), needsEditorAttention (boolean), attentionReason (string or null).`;
 }
 
+const MAX_TRANSIENT_RETRIES = 2;
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 async function classifyItem(item: Item, evidence: Evidence[]): Promise<Extraction> {
-  const raw = await groqChatCompletion([
-    { role: 'system', content: 'You are a cautious editorial research assistant. Follow the supplied extraction rules and return valid JSON only. Never invent facts.' },
-    { role: 'user', content: buildPrompt(item, evidence) },
-  ], { temperature: 0, maxTokens: 1200, jsonMode: true, timeoutMs: 15000 });
-  return extractionSchema.parse(normalizeExtraction(parseModelJson(raw), item));
+  const messages = [
+    { role: 'system' as const, content: 'You are a cautious editorial research assistant. Follow the supplied extraction rules and return valid JSON only. Never invent facts.' },
+    { role: 'user' as const, content: buildPrompt(item, evidence) },
+  ];
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const raw = await groqChatCompletion(messages, { temperature: 0, maxTokens: 1200, jsonMode: true, timeoutMs: 12000 });
+      return extractionSchema.parse(normalizeExtraction(parseModelJson(raw), item));
+    } catch (error) {
+      const retryable = error instanceof GroqApiError && error.retryable;
+      if (!retryable || attempt >= MAX_TRANSIENT_RETRIES) throw error;
+      const exponentialDelay = 750 * (2 ** attempt);
+      const providerDelay = error.retryAfterMs ?? 0;
+      await wait(Math.min(Math.max(exponentialDelay, providerDelay), 3000));
+    }
+  }
 }
 
 export async function POST() {
@@ -138,7 +156,7 @@ export async function POST() {
     return NextResponse.json({ error: 'Could not load discoveries for AI processing' }, { status: 500 });
   }
 
-  let processed = 0, flagged = 0, failed = 0;
+  let processed = 0, flagged = 0, failed = 0, rateLimited = false;
   const results: Array<{ id: string; title: string; status: string; attention: boolean; error?: string }> = [];
   const attentionItems: Array<{ id: string; title: string; url: string; reason: string }> = [];
 
@@ -182,6 +200,7 @@ export async function POST() {
     } catch (error) {
       failed++;
       const message = error instanceof Error ? error.message : 'AI classification failed';
+      if (error instanceof GroqApiError && error.status === 429) rateLimited = true;
       await db.from('intelligence_items').update({ status: 'DISCOVERED', verification_notes: ('AI processing failed: ' + message).slice(0, 1000), updated_at: new Date().toISOString() }).eq('id', item.id);
       results.push({ id: item.id, title: item.title, status: 'DISCOVERED', attention: true, error: message });
     }
@@ -202,6 +221,9 @@ export async function POST() {
     runId: run.id, status: runStatus,
     candidates: candidates?.length ?? 0, processed, pendingReview: processed,
     flaggedForAttention: flagged, failed, notification, results,
-    message: 'AI classifications remain private and unverified. No item was published.',
+    rateLimited,
+    message: rateLimited
+      ? 'Groq rate/quota limit prevented one or more items from processing. Successful items were retained; failed items remain queued for a later run. No paid fallback was used.'
+      : 'AI classifications remain private and unverified. No item was published.',
   });
 }
